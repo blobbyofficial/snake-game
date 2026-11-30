@@ -6,7 +6,7 @@ const tileCount = canvas.width / gridSize; // Assumes square canvas
 
 let snake = [{ x: 10, y: 10 }];
 let previousSnake = snake.map(segment => ({ ...segment }));
-let food = { x: 15, y: 15 };
+let foods = [];
 let dx = 0, dy = 0;                      // Current direction
 let directionQueue = [];                 // Buffered turns
 
@@ -53,15 +53,18 @@ function drawSnake(progress) {
 function drawFood(time) {
   const pulse = Math.sin(time / 200) * 0.2 + 1;
   ctx.fillStyle = '#f00';
-  ctx.beginPath();
-  ctx.arc(
-    (food.x + 0.5) * gridSize,
-    (food.y + 0.5) * gridSize,
-    (gridSize / 2) * pulse,
-    0,
-    Math.PI * 2
-  );
-  ctx.fill();
+
+  foods.forEach(food => {
+    ctx.beginPath();
+    ctx.arc(
+      (food.x + 0.5) * gridSize,
+      (food.y + 0.5) * gridSize,
+      (gridSize / 2) * pulse,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+  });
 }
 
 // --- Game Logic ---
@@ -78,9 +81,11 @@ function moveSnake() {
   const newHead = { x: snake[0].x + dx, y: snake[0].y + dy };
   snake.unshift(newHead);
   
-  if (newHead.x === food.x && newHead.y === food.y) {
+  const eatenFoodIndex = foods.findIndex(food => newHead.x === food.x && newHead.y === food.y);
+  if (eatenFoodIndex !== -1) {
     score++;
     document.getElementById('score').textContent = score;
+    foods.splice(eatenFoodIndex, 1);
     placeFood();
   } else {
     snake.pop();
@@ -109,10 +114,20 @@ function queueDirection(newDx, newDy) {
 }
 
 function placeFood() {
-  do {
-    food.x = Math.floor(Math.random() * tileCount);
-    food.y = Math.floor(Math.random() * tileCount);
-  } while (snake.some(segment => segment.x === food.x && segment.y === food.y));
+  while (foods.length < 3) {
+    let newFood;
+    do {
+      newFood = {
+        x: Math.floor(Math.random() * tileCount),
+        y: Math.floor(Math.random() * tileCount)
+      };
+    } while (
+      snake.some(segment => segment.x === newFood.x && segment.y === newFood.y) ||
+      foods.some(food => food.x === newFood.x && food.y === newFood.y)
+    );
+
+    foods.push(newFood);
+  }
 }
 
 function checkCollision() {
@@ -167,6 +182,7 @@ function startGame(initialDx, initialDy) {
   directionQueue = [];
   score = 0;
   document.getElementById('score').textContent = score;
+  foods = [];
   placeFood();
   
   gameStarted = true;
@@ -180,6 +196,8 @@ function resetGame() {
   directionQueue = [];
   snake = [{ x: 10, y: 10 }];
   previousSnake = snake.map(segment => ({ ...segment }));
+  foods = [];
+  placeFood();
   
   clearCanvas();
   drawGrid();
