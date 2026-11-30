@@ -5,9 +5,10 @@ const gridSize = 20;                     // Each cell is 20px x 20px
 const tileCount = canvas.width / gridSize; // Assumes square canvas
 
 let snake = [{ x: 10, y: 10 }];
+let previousSnake = snake.map(segment => ({ ...segment }));
 let food = { x: 15, y: 15 };
 let dx = 0, dy = 0;                      // Current direction
-let nextDx = 0, nextDy = 0;              // Buffered direction
+let directionQueue = [];                 // Buffered turns
 
 let score = 0;
 let gameStarted = false;
@@ -34,34 +35,21 @@ function drawGrid() {
 
 function drawSnake(progress) {
   for (let i = snake.length - 1; i >= 0; i--) {
-    let segment = snake[i];
-    let nextSegment = snake[i - 1] || segment; // For head, use its own value
-    // Base position in pixels
-    let x = segment.x * gridSize;
-    let y = segment.y * gridSize;
-    
-    if (i === 0) { // For the head, interpolate based on progress
-      x = (segment.x - dx * (1 - progress)) * gridSize;
-      y = (segment.y - dy * (1 - progress)) * gridSize;
-    } else {
-      // For body segments, interpolate between current and previous segment positions
-      let targetX = nextSegment.x * gridSize;
-      let targetY = nextSegment.y * gridSize;
-      x = x + (targetX - x) * progress;
-      y = y + (targetY - y) * progress;
-    }
-    
+    const segment = snake[i];
+    const previousSegment = previousSnake[i] || segment;
+    const x = (previousSegment.x + (segment.x - previousSegment.x) * progress) * gridSize;
+    const y = (previousSegment.y + (segment.y - previousSegment.y) * progress) * gridSize;
+
     ctx.fillStyle = i === 0 ? '#00ff00' : '#007700';
     ctx.strokeStyle = '#0f0';
     ctx.lineWidth = 2;
-    
+
     ctx.beginPath();
     ctx.roundRect(x, y, gridSize, gridSize, gridSize / 4);
     ctx.fill();
     ctx.stroke();
   }
 }
-
 function drawFood(time) {
   const pulse = Math.sin(time / 200) * 0.2 + 1;
   ctx.fillStyle = '#f00';
@@ -79,9 +67,14 @@ function drawFood(time) {
 // --- Game Logic ---
 
 function moveSnake() {
-  dx = nextDx;
-  dy = nextDy;
-  
+  if (directionQueue.length > 0) {
+    const nextDirection = directionQueue.shift();
+    dx = nextDirection.dx;
+    dy = nextDirection.dy;
+  }
+
+  previousSnake = snake.map(segment => ({ ...segment }));
+
   const newHead = { x: snake[0].x + dx, y: snake[0].y + dy };
   snake.unshift(newHead);
   
@@ -91,6 +84,27 @@ function moveSnake() {
     placeFood();
   } else {
     snake.pop();
+  }
+}
+
+function queueDirection(newDx, newDy) {
+  if (newDx === 0 && newDy === 0) return;
+
+  if (!gameStarted) {
+    startGame(newDx, newDy);
+    return;
+  }
+
+  const lastDirection = directionQueue[directionQueue.length - 1] || { dx, dy };
+  if (
+    (newDx === lastDirection.dx && newDy === lastDirection.dy) ||
+    (newDx === -lastDirection.dx && newDy === -lastDirection.dy)
+  ) {
+    return;
+  }
+
+  if (directionQueue.length < 2) {
+    directionQueue.push({ dx: newDx, dy: newDy });
   }
 }
 
@@ -147,10 +161,10 @@ function gameLoop(time) {
 function startGame(initialDx, initialDy) {
   // Reset game variables
   snake = [{ x: 10, y: 10 }];
+  previousSnake = snake.map(segment => ({ ...segment }));
   dx = initialDx;
   dy = initialDy;
-  nextDx = initialDx;
-  nextDy = initialDy;
+  directionQueue = [];
   score = 0;
   document.getElementById('score').textContent = score;
   placeFood();
@@ -163,8 +177,9 @@ function startGame(initialDx, initialDy) {
 function resetGame() {
   gameStarted = false;
   dx = 0; dy = 0;
-  nextDx = 0; nextDy = 0;
+  directionQueue = [];
   snake = [{ x: 10, y: 10 }];
+  previousSnake = snake.map(segment => ({ ...segment }));
   
   clearCanvas();
   drawGrid();
@@ -186,40 +201,32 @@ function gameOver() {
 
 // Keyboard Controls
 document.addEventListener('keydown', e => {
-  let newDx = dx;
-  let newDy = dy;
-  
+  let newDx = 0;
+  let newDy = 0;
+
   switch (e.key) {
     case 'ArrowUp':
     case 'w':
-      if (dy === 1) return;
-      newDx = 0; newDy = -1;
+      newDy = -1;
       break;
     case 'ArrowDown':
     case 's':
-      if (dy === -1) return;
-      newDx = 0; newDy = 1;
+      newDy = 1;
       break;
     case 'ArrowLeft':
     case 'a':
-      if (dx === 1) return;
-      newDx = -1; newDy = 0;
+      newDx = -1;
       break;
     case 'ArrowRight':
     case 'd':
-      if (dx === -1) return;
-      newDx = 1; newDy = 0;
+      newDx = 1;
       break;
     default:
       return;
   }
-  
-  if (!gameStarted && (newDx !== 0 || newDy !== 0)) {
-    startGame(newDx, newDy);
-  } else {
-    nextDx = newDx;
-    nextDy = newDy;
-  }
+
+  if (e.key.startsWith('Arrow')) e.preventDefault();
+  queueDirection(newDx, newDy);
 });
 
 // Mobile Swipe Controls
@@ -251,12 +258,7 @@ canvas.addEventListener('touchend', e => {
     }
   }
   
-  if (!gameStarted && (newDx !== 0 || newDy !== 0)) {
-    startGame(newDx, newDy);
-  } else {
-    nextDx = newDx;
-    nextDy = newDy;
-  }
+  queueDirection(newDx, newDy);
 });
 
 // --- Rounded Rectangle Helper ---
