@@ -134,7 +134,7 @@ function gameLoop(time) {
     lastMoveTime = time;
   }
   
-  const progress = Math.min(deltaTime / moveInterval, 1);
+  const progress = deltaTime >= moveInterval ? 0 : Math.min(deltaTime / moveInterval, 1);
   
   clearCanvas();
   drawGrid();
